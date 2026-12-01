@@ -26,7 +26,9 @@
 <p><small>Use this for screenshots with the same layout. Crops apply to the selected image.</small></p>
 <div class="actions"><button id="single">Download selected PNG</button><button class="primary" id="zip">Download batch ZIP</button></div>
 </aside>
-</div></main>
+</div>
+<p style="margin-top: 16px"><a href="./signal-garden/" target="_blank" rel="noopener">Play Signal Garden (opens in a new tab)</a></p>
+</main>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -87,13 +89,21 @@ function render() {
 }
 
 function install(next) {
+  if (images.some(image => image.masks.length || image.crop) &&
+      !confirm('Replace this batch and discard its current edits?')) {
+    for (const image of next) image.source.close?.();
+    say('Current batch kept.');
+    return false;
+  }
   for (const image of images) image.source.close?.();
   images.splice(0,images.length,...next);
   history.length = 0;
   index = 0;
+  gesture = null;
   $('batch').checked = false;
   $('picker').replaceChildren(...images.map((image,i) => new Option(image.name,String(i))));
   render();
+  return true;
 }
 
 function entry(name,source) {
@@ -122,8 +132,8 @@ async function load(files) {
     } catch { skipped++; }
   }
   busy = false;
-  if (next.length) install(next);
   controls();
+  if (next.length && !install(next)) return;
   say(next.length ? next.length+' opened.'+(skipped?' '+skipped+' skipped due to file type, size, or batch limits.':'') : 'No supported screenshots could be opened.');
 }
 
@@ -134,7 +144,7 @@ $('stage').ondragleave = () => $('stage').classList.remove('drag');
 $('stage').ondrop = event => { event.preventDefault(); $('stage').classList.remove('drag'); load(event.dataTransfer.files); };
 $('picker').onchange = event => { index = Number(event.target.value); gesture = null; render(); say(''); };
 $('sample').onclick = () => {
-  install(['Order confirmed','Order packed','Order collected'].map((title,i) => {
+  const samples = ['Order confirmed','Order packed','Order collected'].map((title,i) => {
     const source = document.createElement('canvas');
     source.width = 800;
     source.height = 450;
@@ -147,8 +157,8 @@ $('sample').onclick = () => {
     ctx.fillText('123 Sample Street',90,248);
     ctx.fillText('Pickup · Saturday, 2 pm',90,330);
     return entry('sample-'+(i+1)+'.png',source);
-  }));
-  say('Sample batch loaded. Try covering the customer line on all three.');
+  });
+  if (install(samples)) say('Sample batch loaded. Try covering the customer line on all three.');
 };
 
 for (const tool of ['mask','crop']) $(tool).onclick = () => {
